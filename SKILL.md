@@ -1,7 +1,7 @@
 ---
 name: skill-refiner
 description: Validate and fix an Agent Skill against the spec. Checks frontmatter, naming, description quality, step structure, success criteria, tool patterns, and token budget. Use when a skill needs cleanup, after editing a SKILL.md, when a skill isn't triggering correctly, or to keep a self-modifying skill in check.
-allowed-tools: Read Write Edit Glob Grep AskUserQuestion Bash(ls:*) Bash(wc:*) Bash(python3 ~/.claude/skills/skill-refiner/skills/anthropic-skills/skills/skill-creator/scripts/quick_validate.py:*)
+allowed-tools: Read Write Edit Glob Grep AskUserQuestion Bash(ls:*) Bash(wc:*) Bash(diff -rq:*) Bash(git submodule status:*) Bash(git ls-remote:*) Bash(python3 ~/.claude/skills/skill-refiner/skills/anthropic-skills/skills/skill-creator/scripts/quick_validate.py:*)
 when_to_use: "Use when the user wants to validate a skill, fix a broken SKILL.md, check skill quality, or says things like 'refine this skill', 'check my skill', 'fix this skill', 'validate SKILL.md', 'why isn't my skill working'."
 argument-hint: "[path to SKILL.md or skill name]"
 ---
