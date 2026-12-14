@@ -18,7 +18,7 @@ Validate an Agent Skill against the spec and fix issues. Works on any SKILL.md �
 - `skills/anthropic-skills/` — community examples of well-formed skills
 - `skills/SKILLIFY.md` — format reference and per-step annotation guide
 
-These are the definitive source of truth. Every validation check traces back to the spec in this submodule. These paths sit deeper than the spec's one-level rule on purpose: `skills/` is a vendored reference collection, not this skill's own reference files.
+These are the definitive source of truth. Every validation check traces back to the spec in this submodule, except the Claude Code and security checks, which cite their sources in `references/checklist.md`. These paths sit deeper than the spec's one-level rule on purpose: `skills/` is a vendored reference collection, not this skill's own reference files.
 
 ## Step 1: Locate the Skill
 
@@ -47,13 +47,19 @@ Check every item and record the result as PASS, WARN, or FAIL:
 - [ ] `name` is 1-64 chars, lowercase a-z + numbers + hyphens only
 - [ ] `name` has no leading/trailing/consecutive hyphens
 - [ ] `name` matches parent directory name
+- [ ] `name` contains neither `anthropic` nor `claude`
 - [ ] `description` field exists and is non-empty (1-1024 chars)
 - [ ] `description` includes what the skill does AND when to use it
 - [ ] `description` contains trigger phrases or example invocations
+- [ ] `description` is in the third person (no "I can", "You can", "You are")
+- [ ] `description` + `when_to_use` together are ≤ 1,536 characters
 - [ ] `allowed-tools` uses permission patterns (e.g., `Bash(git:*)` not just `Bash`)
 - [ ] `when_to_use` starts with "Use when..." (if present)
 - [ ] `arguments` lists match `$arg` references in body (if present)
 - [ ] `context` is either `fork` or absent (not `inline` — inline is the default, just omit it)
+- [ ] `disable-model-invocation` and `user-invocable` are bare `true`/`false` (if present)
+- [ ] No language YAML tags (`!!python/object`, `!!js/function`, ...)
+- [ ] `hooks` (if present) reviewed: name each command it runs
 
 ### Body Structure Checks
 - [ ] Body is < 500 lines
@@ -72,12 +78,25 @@ Check every item and record the result as PASS, WARN, or FAIL:
 - [ ] No general knowledge wasted (agent already knows how HTTP works, what git is, etc.)
 - [ ] Rules/constraints from user corrections are captured (if applicable)
 
+### Security Checks
+Grep every file in the skill folder, scripts included, with the patterns in the checklist's Security section. Judge each hit by reading it before recording it.
+- [ ] No real secrets (API keys, tokens, private keys, literal passwords)
+- [ ] No download piped into an interpreter (`curl ... | sh`, `bash <(curl ...)`, `iwr ... | iex`)
+- [ ] Downloads use HTTPS and a pinned version, not `releases/latest` or a branch
+- [ ] No encoded or obfuscated code (decode-then-run, long base64 blobs, password-protected archives)
+- [ ] No hidden Unicode (tag characters, bidi controls, runs of zero-width characters)
+- [ ] No instructions to hide actions from the user or to ignore safeguards
+- [ ] No permission-bypass flags outside a stated container or VM
+- [ ] No file both reads credential files and calls the network
+- [ ] Reviewed: `!` command blocks, credential-file paths, changes outside the project, instructions fetched from URLs, shortened or raw-IP links
+
 ### File Structure Checks
 - [ ] Directory name matches `name` field
 - [ ] Reference files referenced in body actually exist on disk
 - [ ] Scripts in `scripts/` are executable or have appropriate shebangs
-- [ ] Spec validator: `python3 ~/.claude/skills/skill-refiner/skills/anthropic-skills/skills/skill-creator/scripts/quick_validate.py <skill-dir>`. Keys it rejects that Claude Code honours (`when_to_use`, `argument-hint`, `arguments`, `context`) are WARN (not portable), never FAIL
+- [ ] Spec validator: `python3 ~/.claude/skills/skill-refiner/skills/anthropic-skills/skills/skill-creator/scripts/quick_validate.py <skill-dir>`. Keys it rejects that Claude Code honours (any key in Claude Code's frontmatter reference, such as `when_to_use`, `argument-hint`, `arguments`, `context`) are WARN (not portable), never FAIL
 - [ ] No deeply nested file paths (keep to one level: `references/file.md` not `references/deep/nested/file.md`)
+- [ ] Reference files over 100 lines start with a contents list
 - [ ] Every symlink and `.git` link file in the skill folder resolves, and a vendored copy matches its source (`diff -rq`)
 
 **Success criteria**: Every checklist item evaluated. Results recorded.
@@ -152,7 +171,8 @@ Show what was changed:
 ## Gotchas
 
 - **Named `arguments` bind one whitespace-separated word each.** `arguments: [target]` + `$target` turns `/x on the foo skill` into `target = "on"`. A free-text argument needs the whole-argument placeholder (a dollar sign followed by `ARGUMENTS`). Write that placeholder literally only where the input belongs: Claude Code substitutes it everywhere in the body, code spans included.
-- **Two frontmatter standards.** The agentskills spec allows six keys (`name`, `description`, `license`, `compatibility`, `metadata`, `allowed-tools`); Claude Code also reads `when_to_use`, `argument-hint`, `arguments`, `context`. Report which one a skill targets; don't push it to the other unasked.
+- **Two frontmatter standards.** The agentskills spec allows six keys (`name`, `description`, `license`, `compatibility`, `metadata`, `allowed-tools`); Claude Code also reads `when_to_use`, `argument-hint`, `arguments`, `context`, `disable-model-invocation`, `user-invocable`, `hooks`, `paths`, `model` and more (full list in the checklist). Report which one a skill targets; don't push it to the other unasked. A `name` with `claude` or `anthropic` loads in Claude Code but fails upload to claude.ai and the API: FAIL if the skill targets those, WARN if it targets only Claude Code.
+- **Security hits need reading, not counting.** A pattern match is a lead. Text that warns against `curl | sh` or quotes an attack phrase in a table, a design token named `token`, and a test key the script builds at runtime are not findings. A vendored reference collection inside the skill (like this skill's `skills/`) is scanned but reported in its own group, since it's someone else's text.
 - **Respect documented deviations.** If a skill explains a deliberate departure (e.g. bare `Bash` in a maintenance reference), report it as a WARN with the stated reason and recommend no change unless the reason is wrong.
 - **A fix that deletes needs a backup and an explicit yes.** Before removing or replacing a file or folder (a stale vendored copy, a dead submodule), copy it somewhere safe and get approval for that specific deletion. A general "fix all" doesn't cover it, and neither does a timed-out question.
 - **A trimmed section must land somewhere.** When moving content to `references/`, check the target doesn't already hold it, and keep any fact that exists nowhere else.
